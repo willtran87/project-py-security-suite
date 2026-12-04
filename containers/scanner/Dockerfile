@@ -2,7 +2,7 @@
 # Python policy: the scanner image deliberately runs the oldest supported
 # runtime (3.11) so the published `requires-python` floor is exercised end to
 # end; CI covers 3.11 through 3.14 separately. See docs/compatibility-matrix.md.
-FROM python:3.13.17-slim-bookworm@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530 AS wheel-builder
+FROM python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS wheel-builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -18,7 +18,7 @@ COPY src /build/source/src
 RUN python -m pip wheel --no-deps --no-build-isolation --no-index \
     --wheel-dir /build/dist /build/source
 
-FROM python:3.13.17-slim-bookworm@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530
+FROM python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 
 ARG OSV_SCANNER_VERSION=2.3.8
 ARG OSV_SCANNER_LINUX_AMD64_DIGEST=bc98e15319ed0d515e3f9235287ba53cdc5535d576d24fd573978ecfe9ab92dc
