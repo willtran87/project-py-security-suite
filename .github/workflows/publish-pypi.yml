@@ -61,10 +61,10 @@ jobs:
           [[ "$INDEPENDENT_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           [[ "$EXPECTED_WHEEL_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$EXPECTED_SDIST_SHA256" =~ ^[0-9a-f]{64}$ ]]
-      - name: Check out exact verification code
+      - name: Check out protected trusted verification code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.expected_head_sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
       - name: Require the release commit to be on protected main
@@ -122,7 +122,7 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/external-release-verification.yml" \
             --source-digest "$EXPECTED_HEAD_SHA"
           python -I scripts/verify_release_independent.py packages \
-            --source-date-epoch "$(git show -s --format=%ct HEAD)" \
+            --source-date-epoch "$(git show -s --format=%ct "$EXPECTED_HEAD_SHA")" \
             --output .artifacts/publish-verification.json
       - name: Export package identity
         id: identity

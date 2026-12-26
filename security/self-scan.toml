@@ -14,11 +14,11 @@ max_output_bytes = 33554432
 required_scanners = ["bandit", "semgrep", "detect-secrets", "osv-scanner"]
 block_severities = ["critical", "high"]
 incomplete_is_blocking = true
-# Governed acceptance of exactly the eight Semgrep-pinned scanner-image
-# advisories (mcp, opentelemetry-api, wcmatch); expires 2027-01-26. See
+# Governed acceptance of exactly the seven Semgrep-pinned scanner-image
+# advisories (mcp, wcmatch); expires 2027-01-26. See
 # docs/compatibility-matrix.md. Any edit to the ledger must update this digest.
 risk_acceptance_path = "/workspace/security/self-scan-risk-acceptances.json"
-risk_acceptance_sha256 = "7d6a7f8ba0d6f5a964e5b1ce780579b30adf553de1f16dca29330a5b4d17e7e3" # pragma: allowlist secret - public ledger checksum
+risk_acceptance_sha256 = "6d5eeace5c9a5329366409439aa174971c7929a0f5c1a65284afcecf1188c40e" # pragma: allowlist secret - public ledger checksum
 
 [reports]
 include_sanitized_evidence = true

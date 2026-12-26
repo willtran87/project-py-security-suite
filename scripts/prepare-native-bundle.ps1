@@ -4,7 +4,7 @@ param(
     [string]$Python = "",
     [switch]$Force,
     [string]$BanditVersion = "1.9.4",
-    [string]$SemgrepVersion = "1.187.0",
+    [string]$SemgrepVersion = "1.190.0",
     [string]$DetectSecretsVersion = "1.5.0",
     [string]$DefusedXmlVersion = "0.7.1",
     [string]$RuffVersion = "0.15.22",

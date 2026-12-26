@@ -13,7 +13,7 @@ from py_security_suite.risk_acceptance import validate_risk_acceptances
 
 _ROOT = Path(__file__).resolve().parents[1]
 _LEDGER = _ROOT / "security" / "self-scan-risk-acceptances.json"
-_ACCEPTED_PACKAGES = {"mcp 1.29.0", "opentelemetry-api 1.37.0", "wcmatch 8.5.2"}
+_ACCEPTED_PACKAGES = {"mcp 1.29.0", "wcmatch 8.5.2"}
 
 
 def test_self_scan_ledger_is_pinned_by_the_self_scan_policy() -> None:
@@ -40,12 +40,12 @@ def test_self_scan_ledger_accepts_only_the_semgrep_pinned_advisories() -> None:
     jsonschema.validate(document, schema)
     entries = document["acceptances"]
 
-    assert len(entries) == 8
+    assert len(entries) == 7
     assert {entry["disposition"] for entry in entries} == {"accepted_risk"}
     assert {entry["expires"] for entry in entries} == {"2027-01-26"}
     for entry in entries:
         assert entry["finding_id"].startswith("PYSEC-")
-        assert "semgrep==1.187.0" in entry["rationale"]
+        assert "semgrep==1.190.0" in entry["rationale"]
         assert any(package in entry["rationale"] for package in _ACCEPTED_PACKAGES)
     assert (
         validate_risk_acceptances(
