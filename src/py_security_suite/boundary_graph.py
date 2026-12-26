@@ -1808,6 +1808,15 @@ def _parser_environment() -> CommandEnvironment:
     )
 
 
+def _elf_dynamic_tags(segment: Any) -> list[Any]:
+    from elftools.common.exceptions import ELFError  # type: ignore[import-untyped]
+
+    try:
+        return list(segment.iter_tags())
+    except (AssertionError, ELFError) as exc:
+        raise ValueError("ELF binary is invalid") from exc
+
+
 def _native_imports_in_process(path: Path, payload: bytes) -> list[str]:
     if payload[:2] == b"MZ":
         import pefile  # type: ignore[import-untyped]
@@ -1876,7 +1885,7 @@ def _native_imports_in_process(path: Path, payload: bytes) -> list[str]:
             bind_now = False
             for segment in segments:
                 if segment.header.p_type == "PT_DYNAMIC":
-                    for tag in segment.iter_tags():  # type: ignore[attr-defined]
+                    for tag in _elf_dynamic_tags(segment):
                         if tag.entry.d_tag == "DT_NEEDED":
                             elf_names.add(str(tag.needed))
                         if tag.entry.d_tag == "DT_BIND_NOW":

@@ -249,7 +249,7 @@ and zero findings on the safe negative control.
 
 | Group | Versions |
 |---|---|
-| Core security | Bandit 1.9.4; Semgrep 1.187.0; detect-secrets package 1.5.0; OSV-Scanner 2.3.8 |
+| Core security | Bandit 1.9.4; Semgrep 1.190.0; detect-secrets package 1.5.0; OSV-Scanner 2.3.8 |
 | Python quality | Ruff 0.15.22; Pylint 4.0.6; mypy 2.1.0; Pyright 1.1.411; Vulture 2.16; Radon 6.0.1; Tach 0.35.0 |
 | Dependency and test evidence | deptry 0.24.0; diff-cover 10.2.0; CycloneDX Python 7.3.0 |
 | Delivery | actionlint 1.7.12; Hadolint 2.14.0; Checkov 3.2.494; PSScriptAnalyzer 1.25.0 |
