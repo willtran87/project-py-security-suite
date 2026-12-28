@@ -10,11 +10,13 @@ from typing import Any
 
 try:
     from companion.deep_qualification import verify_area_receipt
+    from companion.file_safety import read_bounded_regular
     from companion.semantic_assurance import analyze, bind_case_observations
     from companion.strict_json import dumps as strict_dumps
     from companion.strict_json import loads as strict_loads
 except ModuleNotFoundError:
     from deep_qualification import verify_area_receipt  # type: ignore[import-not-found,no-redef]
+    from file_safety import read_bounded_regular  # type: ignore[import-not-found,no-redef]
     from semantic_assurance import analyze, bind_case_observations  # type: ignore[import-not-found,no-redef]
     from strict_json import dumps as strict_dumps  # type: ignore[import-not-found,no-redef]
     from strict_json import loads as strict_loads  # type: ignore[import-not-found,no-redef]
@@ -117,16 +119,29 @@ def _validate_connection_policy(dsn: str, value: object, context: Path | None) -
     ):
         raise ValueError("database DSN does not enforce its TLS connection policy")
     root_name = str(parameters.get("sslrootcert") or "")
-    root = Path(root_name).expanduser().resolve()
     expected = str(value.get("root_certificate_sha256") or "")
-    if (
-        root.is_symlink()
-        or not root.is_file()
-        or root.stat().st_size > 1024 * 1024
-        or len(expected) != 64
-        or hashlib.sha256(root.read_bytes()).hexdigest() != expected
+    if not root_name or len(expected) != 64:
+        raise ValueError("database TLS root certificate is not pinned")
+    raw_root = Path(root_name).expanduser()
+    absolute_root = raw_root.absolute()
+    if any(
+        _is_link_like(component)
+        for component in (absolute_root, *absolute_root.parents)
     ):
         raise ValueError("database TLS root certificate is not pinned")
+    try:
+        root_bytes = read_bounded_regular(
+            absolute_root, 1024 * 1024, "database TLS root certificate"
+        )
+    except (OSError, ValueError) as exc:
+        raise ValueError("database TLS root certificate is not pinned") from exc
+    if hashlib.sha256(root_bytes).hexdigest() != expected:
+        raise ValueError("database TLS root certificate is not pinned")
+
+
+def _is_link_like(path: Path) -> bool:
+    is_junction = getattr(path, "is_junction", None)
+    return path.is_symlink() or (callable(is_junction) and bool(is_junction()))
 
 
 def _case(value: object) -> dict[str, str]:
@@ -307,7 +322,8 @@ def _verify_execution_role(connection: Any, case: dict[str, str]) -> None:
 def _validate_read_only_sql(sql: str) -> None:
     normalized = re.sub(r"\s+", " ", sql).strip().casefold()
     forbidden = (
-        r"\bexplain\s+(?:\([^)]*analyze[^)]*\)\s*)?analyze\b",
+        r"--|/\*",
+        r"\bexplain\s*(?:\([^)]*\banalyze\b[^)]*\)|(?:verbose\s+)?analyze\b)",
         r"\bfor\s+(?:no\s+key\s+)?update\b",
         r"\bfor\s+(?:key\s+)?share\b",
         r"\binto\s+(?:temp|temporary|unlogged|table)?\b",
@@ -315,8 +331,10 @@ def _validate_read_only_sql(sql: str) -> None:
         r"pg_read_file|pg_read_binary_file|pg_ls_dir|pg_terminate_backend|"
         r"pg_cancel_backend|pg_advisory_lock|pg_advisory_xact_lock)\s*\(",
         # Function resolution is role/search_path dependent; even a familiar
-        # name can resolve to a volatile or SECURITY DEFINER implementation.
-        r"\b[a-z_][a-z0-9_$]*\s*\(",
+        # name (unquoted, Unicode, dollar-containing, or double-quoted) can
+        # resolve to a volatile or SECURITY DEFINER implementation.
+        r"(?:[^\W\d]|_)(?:\w|\$)*\s*\(",
+        r'(?:["$]|\buescape\s*\'[^\']*\')\s*\(',
     )
     if any(re.search(pattern, normalized) for pattern in forbidden):
         raise ValueError("database case invokes a stateful or unsafe SQL construct")

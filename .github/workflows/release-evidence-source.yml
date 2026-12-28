@@ -22,10 +22,21 @@ jobs:
     runs-on: [self-hosted, release-evidence]
     timeout-minutes: 20
     steps:
+      - name: Validate trusted dispatch boundary
+        env:
+          EVIDENCE_ROOT: ${{ vars.RELEASE_EVIDENCE_INPUT_PATH }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ -n "$EVIDENCE_ROOT" && "$EVIDENCE_ROOT" = /* ]]
       - name: Check out immutable verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: refs/heads/main
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -41,6 +52,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ -n "$EVIDENCE_ROOT" && "$EVIDENCE_ROOT" = /* ]]
           uv run pysec verify-release-manifest \
             "$EVIDENCE_ROOT/release-evidence-manifest.json" \

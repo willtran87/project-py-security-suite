@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import patch
 
 import pytest
@@ -15,6 +17,7 @@ from companion.ai_stochastic_assurance import (
     analyze_trials,
 )
 from companion.database_security import _case as database_case
+from companion.database_security import _validate_connection_policy
 from companion.database_security import _validate_read_only_sql
 from companion.event_security import _servers, _validate_asyncapi_operation
 from companion.semantic_assurance import _verify_observed_rule_qualification
@@ -260,15 +263,110 @@ def test_paired_trials_reject_duplicate_run_observations() -> None:
     "sql",
     [
         "SELECT pg_sleep(10)",
+        'SELECT "pg_sleep"(1)',
+        'SELECT "pg_catalog"."pg_sleep"(1)',
+        'SELECT "schema"."fn"(1)',
+        r'SELECT U&"pg_\0073leep"(1)',
+        "SELECT U&\"pg_!0073leep\" UESCAPE '!'(1)",
+        "SELECT café(1)",
+        "SELECT fn$(1)",
+        "SELECT pg_sleep/*comment*/(1)",
         "SELECT nextval('sequence')",
         "SELECT lower(name) FROM users",
         "EXPLAIN ANALYZE SELECT * FROM users",
+        "EXPLAIN (ANALYZE) SELECT * FROM users",
+        "EXPLAIN(ANALYZE) SELECT * FROM users",
+        "EXPLAIN (BUFFERS, ANALYZE) SELECT * FROM users",
+        "EXPLAIN (FORMAT JSON, ANALYZE TRUE) SELECT * FROM users",
         "SELECT * FROM users FOR UPDATE",
     ],
 )
 def test_database_oracle_rejects_stateful_selects(sql: str) -> None:
     with pytest.raises(ValueError, match="unsafe SQL construct"):
         _validate_read_only_sql(sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1",
+        'SELECT "id", "name" FROM "users" WHERE "tenant_id" = %s',
+        "EXPLAIN SELECT * FROM users",
+        "SHOW server_version",
+    ],
+)
+def test_database_oracle_allows_safe_read_only_sql(sql: str) -> None:
+    _validate_read_only_sql(sql)
+
+
+def test_database_connection_policy_rejects_symlink_tls_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_cert = tmp_path / "root.crt"
+    real_cert.write_bytes(
+        b"-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n"
+    )
+    digest = _digest(real_cert)
+    context = tmp_path / "contract.json"
+    context.write_text("{}", encoding="utf-8")
+
+    fake_psycopg = ModuleType("psycopg")
+    fake_conninfo = ModuleType("psycopg.conninfo")
+
+    def _conninfo_to_dict(dsn: str) -> dict[str, str]:
+        return dict(item.split("=", 1) for item in dsn.split())
+
+    fake_conninfo.conninfo_to_dict = _conninfo_to_dict  # type: ignore[attr-defined]
+    fake_psycopg.conninfo = fake_conninfo  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "psycopg", fake_psycopg)
+    monkeypatch.setitem(sys.modules, "psycopg.conninfo", fake_conninfo)
+
+    policy = {
+        "sslmode": "verify-full",
+        "channel_binding": "require",
+        "root_certificate_sha256": digest,
+    }
+    valid_dsn = f"sslmode=verify-full channel_binding=require sslrootcert={real_cert}"
+    _validate_connection_policy(valid_dsn, policy, context)
+
+    # Deterministic check: symlink must be detected BEFORE .resolve()
+    linked_cert = tmp_path / "linked-root.crt"
+    try:
+        linked_cert.symlink_to(real_cert)
+    except OSError:
+        linked_cert = real_cert
+        with (
+            patch.object(
+                Path, "is_symlink", autospec=True, side_effect=lambda p: p == real_cert
+            ),
+            pytest.raises(ValueError, match="TLS root certificate is not pinned"),
+        ):
+            _validate_connection_policy(valid_dsn, policy, context)
+    else:
+        linked_dsn = (
+            f"sslmode=verify-full channel_binding=require sslrootcert={linked_cert}"
+        )
+        with pytest.raises(ValueError, match="TLS root certificate is not pinned"):
+            _validate_connection_policy(linked_dsn, policy, context)
+
+    # Ancestor symlink rejection (even when the leaf file itself is regular)
+    nested_dir = tmp_path / "nested"
+    nested_dir.mkdir()
+    nested_cert = nested_dir / "root.crt"
+    nested_cert.write_bytes(real_cert.read_bytes())
+    nested_dsn = (
+        f"sslmode=verify-full channel_binding=require sslrootcert={nested_cert}"
+    )
+    with (
+        patch.object(
+            Path,
+            "is_symlink",
+            autospec=True,
+            side_effect=lambda p: p == nested_dir,
+        ),
+        pytest.raises(ValueError, match="TLS root certificate is not pinned"),
+    ):
+        _validate_connection_policy(nested_dsn, policy, context)
 
 
 def test_surface_page_receipts_require_a_complete_hash_chain(tmp_path: Path) -> None:
