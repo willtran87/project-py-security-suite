@@ -46,6 +46,9 @@ jobs:
       - name: Validate immutable dispatch input
         shell: pwsh
         run: |
+          if ($env:GITHUB_REF -ne "refs/heads/main") {
+            throw "Workflow must be dispatched from refs/heads/main"
+          }
           if ($env:EXPECTED_HEAD_SHA -notmatch '^[0-9a-f]{40}$') {
             throw "expected_head_sha must be a lowercase commit SHA"
           }
@@ -55,6 +58,21 @@ jobs:
           ref: ${{ inputs.expected_head_sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Require the commit under test to be on protected main
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:EXPECTED_HEAD_SHA) {
+            throw "Checked-out HEAD does not match expected_head_sha."
+          }
+          git rev-parse --verify --quiet refs/remotes/origin/main | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "Protected refs/remotes/origin/main is unavailable."
+          }
+          git merge-base --is-ancestor $env:EXPECTED_HEAD_SHA refs/remotes/origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw "expected_head_sha is not an ancestor of refs/remotes/origin/main."
+          }
       - name: Verify the independent network-isolation authority
         shell: pwsh
         run: |
@@ -153,11 +171,25 @@ jobs:
       PRODUCER_SHA256: ${{ vars.PYSEC_DYNAMIC_PRODUCER_SHA256 }}
       PYSEC_DYNAMIC_AUTH_HEADER: ${{ secrets.PYSEC_DYNAMIC_AUTH_HEADER }}
     steps:
+      - name: Validate immutable dispatch boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
       - name: Check out the exact source commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.expected_head_sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Require the commit under test to be on protected main
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_HEAD_SHA" ]]
+          git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null
+          git merge-base --is-ancestor "$EXPECTED_HEAD_SHA" refs/remotes/origin/main
       - name: Validate target authorization and tool identity
         shell: bash
         run: |

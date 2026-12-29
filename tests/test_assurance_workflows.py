@@ -222,3 +222,36 @@ def test_release_admission_bootstraps_only_from_trusted_main() -> None:
     assert '[[ "$EVIDENCE_RUN_ID" =~ ^[1-9][0-9]*$ ]]' in _workflow(
         "release-promotion.yml"
     )
+
+
+def test_self_hosted_workflows_enforce_main_branch_and_ancestry_boundaries() -> None:
+    external_release = _workflow("external-release-verification.yml")
+    assert '[[ "$GITHUB_REF" == "refs/heads/main" ]]' in external_release
+    assert (
+        'git merge-base --is-ancestor "$EXPECTED_HEAD_SHA" refs/remotes/origin/main'
+        in external_release
+    )
+    assert '[[ "$(jq -r .event <<< "$run")" == "push" ]]' in external_release
+    assert '"$release_ref" == "main"' in external_release
+    assert (
+        '[[ "$(jq -r .head_repository.full_name <<< "$run")" == "$GITHUB_REPOSITORY" ]]'
+        in external_release
+    )
+
+    external_security = _workflow("external-security-assurance.yml")
+    assert '$env:GITHUB_REF -ne "refs/heads/main"' in external_security
+    assert (
+        "git merge-base --is-ancestor $env:EXPECTED_HEAD_SHA refs/remotes/origin/main"
+        in external_security
+    )
+    assert '[[ "$GITHUB_REF" == "refs/heads/main" ]]' in external_security
+    assert (
+        'git merge-base --is-ancestor "$EXPECTED_HEAD_SHA" refs/remotes/origin/main'
+        in external_security
+    )
+    assert external_security.count("fetch-depth: 0") == 2
+
+    evidence_source = _workflow("release-evidence-source.yml")
+    assert '[[ "$GITHUB_REF" == "refs/heads/main" ]]' in evidence_source
+    assert '[[ "$MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]' in evidence_source
+    assert "ref: refs/heads/main" in evidence_source
