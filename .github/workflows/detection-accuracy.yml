@@ -39,7 +39,7 @@ jobs:
           ref: f1291485808b66e20ddb6b01b10dc71b3df8c8ba # pragma: allowlist secret - public corpus revision
           path: .artifacts/owasp-benchmark-python
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.19"
       - name: Install locked verification and scanner dependencies
